@@ -5,6 +5,7 @@ import { createApp } from "../src/app.js";
 import { createAuth } from "../src/modules/auth/auth.js";
 import { templateIdSchema, templateListQuerySchema, templatePreviewDataSchema, templatePreviewUrlSchema } from "../src/modules/templates/template.validation.js";
 import { buildTemplateFilter } from "../src/modules/templates/template.service.js";
+import { defaultTemplateRenderDefinition, normalizeTemplateRenderDefinition, templateRenderDefinitionSchema } from "../src/modules/templates/template-definition.js";
 
 describe("template discovery validation and access", () => {
  it("defaults to newest-first pagination and normalizes color filters", () => {
@@ -34,6 +35,18 @@ describe("template discovery validation and access", () => {
   expect(buildTemplateFilter(query)).toEqual({
    status: "published", $text: { $search: "garden" }, category: "ceremony", styles: "botanical", colors: "#ffffff",
   });
+ });
+
+ it("normalizes legacy templates to a typed, versioned render definition", () => {
+  const normalized = normalizeTemplateRenderDefinition(undefined, { styles: ["botanical"], colors: ["#aabbcc"], headingFont: "Cormorant Garamond", bodyFont: "Geist" });
+  expect(normalized).toMatchObject({ schemaVersion: 1, definitionVersion: "1.0.0", rendererKey: "botanical-story-v1", theme: { colors: { accent: "#aabbcc" } } });
+  expect(normalized.sections.map(({ order }) => order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+ });
+
+ it("rejects duplicate section keys or positions in a template definition", () => {
+  const definition = defaultTemplateRenderDefinition({ styles: ["classic"], colors: ["#aabbcc"], headingFont: "Georgia", bodyFont: "Arial" });
+  expect(templateRenderDefinitionSchema.safeParse(definition).success).toBe(true);
+  expect(templateRenderDefinitionSchema.safeParse({ ...definition, sections: definition.sections.map((section) => ({ ...section, order: 0 })) }).success).toBe(false);
  });
 
  it("requires an authenticated session before writing a favorite", async () => {

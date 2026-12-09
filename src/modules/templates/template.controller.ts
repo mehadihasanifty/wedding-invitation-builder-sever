@@ -5,7 +5,14 @@ import { sendError, sendSuccess } from "../../shared/api-response.js";
 import { templateIdSchema, templateListQuerySchema, templateSlugSchema } from "./template.validation.js";
 import { findPublishedTemplate, findPublishedTemplateById, listPublishedTemplates, listUserFavorites, removeTemplateFavorite, setTemplateFavorite } from "./template.service.js";
 
-export function createTemplateController(auth: AuthInstance) {
+export function createTemplateController(auth: AuthInstance): {
+	list: RequestHandler;
+	detail: RequestHandler;
+	byId: RequestHandler;
+	favorites: RequestHandler;
+	addFavorite: RequestHandler;
+	deleteFavorite: RequestHandler;
+} {
  const getUserId = async (req: Parameters<RequestHandler>[0]) => (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user.id;
  const list: RequestHandler = async (req, res, next) => {
   try {

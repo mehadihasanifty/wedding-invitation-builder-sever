@@ -13,13 +13,23 @@ import { passwordRecoveryEnabled } from "./config/env.js";
 import { sendSuccess } from "./shared/api-response.js";
 import { createTemplateRouter } from "./modules/templates/template.routes.js";
 import { createInvitationRouter } from "./modules/invitations/invitation.routes.js";
+import { createMediaRouter } from "./modules/media/media.routes.js";
+import { createAdminRouter } from "./modules/admin/admin.routes.js";
+import rateLimit from "express-rate-limit";
 
-export function createApp(auth: ReturnType<typeof createAuth>) {
+export function createApp(auth: ReturnType<typeof createAuth>, adminUserIds = env.ADMIN_USER_IDS) {
  const app = express();
  app.disable("x-powered-by");
  app.use(helmet());
  app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
  app.options("/{*splat}", cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
+
+ if (env.TRUST_PROXY_HOPS > 0) app.set("trust proxy", env.TRUST_PROXY_HOPS);
+ const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: "draft-8", legacyHeaders: false, message: { success: false, message: "Too many authentication attempts. Please try again later." } });
+ app.use("/api/auth/sign-in/email", authRateLimit);
+ app.use("/api/auth/sign-up/email", authRateLimit);
+ app.use("/api/auth/forget-password", authRateLimit);
+ app.use("/api/auth/reset-password", authRateLimit);
 
  app.get("/api/auth/config", (_req, res) => sendSuccess(res, "Authentication configuration retrieved.", { passwordRecoveryEnabled }));
 
@@ -29,6 +39,8 @@ export function createApp(auth: ReturnType<typeof createAuth>) {
  app.use("/api/users", createUsersRouter(auth, createRequireAuth(auth)));
  app.use("/api/templates", createTemplateRouter(auth));
  app.use("/api/invitations", createInvitationRouter(auth));
+ app.use("/api/media", createMediaRouter(auth));
+ app.use("/api/admin", createAdminRouter(auth, adminUserIds));
  app.use("/api/health", healthRouter);
  app.use(notFoundHandler);
  app.use(errorHandler);

@@ -13,3 +13,19 @@ The process connects to MongoDB before listening. Health endpoint: `GET /api/hea
 Better Auth is served by Express at `BETTER_AUTH_URL` (default `http://localhost:5000`). Set `BETTER_AUTH_SECRET` to a private random value of at least 32 characters. `CLIENT_ORIGIN` must match the frontend origin and the browser client sends credentials.
 
 Password recovery is enabled only when both `RESEND_API_KEY` and `EMAIL_FROM` are configured. Keep all server environment values private.
+
+## Production checklist
+
+- Set `NODE_ENV=production`, HTTPS `CLIENT_ORIGIN` and `BETTER_AUTH_URL`, a unique random `BETTER_AUTH_SECRET` (32+ characters), `MONGODB_URI`, all Cloudinary credentials, and both Resend settings. Production starts fail closed if those services or an admin ID are missing.
+- Set `ADMIN_USER_IDS` to comma-separated Better Auth user IDs. Create and verify the initial account in a controlled pre-production setup, then add its immutable user ID to the production environment. Never grant admin based only on an email address.
+- Set `COOKIE_SAME_SITE=none` only when the frontend and API are cross-site; HTTPS is required. Same-site deployments should keep `lax`. Set `TRUST_PROXY_HOPS` to the exact trusted reverse-proxy count when deployed behind a proxy; leave it at `0` when directly exposed.
+- Authentication mutations are rate-limited. Public RSVP and view routes have separate limits. The default limiter store is process-local; use a shared rate-limit store before running multiple backend instances.
+- Verify `/api/health`, registration and email verification, password recovery, invitation CRUD, publishing/unpublishing, media upload/delete, RSVP and owner-only guest/analytics routes after deployment. Configure external uptime monitoring and error monitoring for the deployment; this repository does not provision those accounts.
+
+Admin APIs are mounted at `/api/admin` and the restricted UI is `/admin`. They provide platform counts, searchable user review, suspension/restoration, and template draft creation/editing/publish/unpublish/archive controls. User deletion is intentionally not provided by this first admin interface.
+
+# Media uploads
+
+Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in the server `.env` to enable media uploads. The API accepts authenticated multipart uploads at `/api/media/upload`; it enforces per-purpose file limits and signatures before sending files to Cloudinary through its server SDK. The Cloudinary API secret and upload signing credentials never reach the browser. Uploads are recorded in MongoDB with their owner, Cloudinary asset/public IDs, format, size and image dimensions.
+
+Limits: JPEG, PNG and WebP images up to 10 MB (12 MB for a cover); MP3, M4A, OGG and WAV audio up to 20 MB. Audio is stored as Cloudinary `video` resources. The API returns `503` for media upload/delete operations until all three Cloudinary variables are configured.

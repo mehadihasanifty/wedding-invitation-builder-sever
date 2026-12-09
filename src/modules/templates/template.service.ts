@@ -1,6 +1,7 @@
 import mongoose, { Types } from "mongoose";
 import { TemplateFavoriteModel, TemplateModel, type TemplateRecord } from "./template.model.js";
 import type { TemplateListQuery } from "./template.validation.js";
+import { normalizeTemplateRenderDefinition, type TemplateRenderDefinition } from "./template-definition.js";
 
 export interface TemplateCardData {
  id: string;
@@ -15,6 +16,7 @@ export interface TemplateCardData {
  previewSections: { key: string; title: string; description: string }[];
  designInfo: { layout: string; headingFont: string; bodyFont: string; motif: string };
  supportedCustomization: string[];
+ renderDefinition: TemplateRenderDefinition;
  publishedAt: string;
  popularityCount: number;
  isFavorite: boolean;
@@ -27,6 +29,7 @@ function toTemplateCard(record: TemplateRecord & { _id: Types.ObjectId }, isFavo
   styles: record.styles, colors: record.colors, tags: record.tags,
   previewImageUrl: record.previewImageUrl, previewSections: record.previewSections,
   designInfo: record.designInfo, supportedCustomization: record.supportedCustomization,
+  renderDefinition: normalizeTemplateRenderDefinition(record.renderDefinition, { styles: record.styles, colors: record.colors, headingFont: record.designInfo.headingFont, bodyFont: record.designInfo.bodyFont }),
   publishedAt: record.publishedAt?.toISOString() ?? record.createdAt.toISOString(),
   popularityCount: record.popularityCount, isFavorite,
  };

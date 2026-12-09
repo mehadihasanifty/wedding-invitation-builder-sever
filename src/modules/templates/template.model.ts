@@ -1,4 +1,5 @@
 import { model, Schema, type InferSchemaType } from "mongoose";
+import { templateRenderDefinitionSchema } from "./template-definition.js";
 
 export const TEMPLATE_CATEGORIES = ["ceremony", "reception", "save-the-date", "wedding-weekend", "elopement"] as const;
 export const TEMPLATE_STYLES = ["botanical", "classic", "modern", "minimal", "editorial", "romantic", "vintage", "destination", "rustic"] as const;
@@ -16,6 +17,7 @@ const templateSchema = new Schema({
  previewSections: { type: [{ key: { type: String, required: true, trim: true, lowercase: true, maxlength: 48 }, title: { type: String, required: true, trim: true, maxlength: 80 }, description: { type: String, required: true, trim: true, maxlength: 240 } }], required: true, validate: { validator: (value: unknown[]) => value.length > 0 && value.length <= 12 } },
  designInfo: { type: new Schema({ layout: { type: String, required: true, trim: true, maxlength: 80 }, headingFont: { type: String, required: true, trim: true, maxlength: 80 }, bodyFont: { type: String, required: true, trim: true, maxlength: 80 }, motif: { type: String, required: true, trim: true, maxlength: 120 } }, { _id: false, strict: "throw" }), required: true },
  supportedCustomization: { type: [{ type: String, enum: TEMPLATE_CUSTOMIZATIONS }], required: true, validate: { validator: (value: string[]) => value.length > 0 && value.length <= TEMPLATE_CUSTOMIZATIONS.length } },
+ renderDefinition: { type: Schema.Types.Mixed, required: false, validate: { validator: (value: unknown) => templateRenderDefinitionSchema.safeParse(value).success, message: "Template render definition is invalid." } },
  status: { type: String, enum: ["draft", "published", "archived"], default: "draft", required: true },
  popularityCount: { type: Number, default: 0, min: 0, validate: Number.isInteger },
  publishedAt: { type: Date, default: null },
