@@ -12,7 +12,7 @@ The process connects to MongoDB before listening. Health endpoint: `GET /api/hea
 
 Better Auth is served by Express at `BETTER_AUTH_URL` (default `http://localhost:5000`). Set `BETTER_AUTH_SECRET` to a private random value of at least 32 characters. `CLIENT_ORIGIN` must match the frontend origin and the browser client sends credentials.
 
-Password recovery is enabled only when both `RESEND_API_KEY` and `EMAIL_FROM` are configured. Keep all server environment values private.
+Transactional email uses the server-only Resend integration. Configure both `RESEND_API_KEY` and a verified-domain `EMAIL_FROM` to enable verification, password recovery, welcome/security messages, invitation lifecycle notices and RSVP owner alerts. Account recovery remains handled by Better Auth. Delivery errors are logged without recipient addresses, tokens or email content and do not roll back invitation/RSVP operations. Repeated invitation edits are deduplicated to one update notice per UTC day; Resend idempotency keys guard repeated provider requests. Account profile settings let each user opt out of invitation and RSVP notices. Automated tests disable the provider transport so they never send real email.
 
 ## Production checklist
 

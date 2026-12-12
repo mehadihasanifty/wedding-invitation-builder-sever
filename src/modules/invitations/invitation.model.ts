@@ -18,6 +18,8 @@ export interface InvitationDraftRecord {
  publishedAt?: Date | null;
 	publicSlug?: string;
 	rsvpEnabled?: boolean;
+	moderationStatus?: "active" | "restricted";
+	moderationReason?: string | null;
  createdAt?: Date;
  updatedAt?: Date;
 }
@@ -78,11 +80,14 @@ const invitationDraftSchema = new Schema<InvitationDraftRecord>({
  publishedAt: { type: Date, default: null },
 	publicSlug: { type: String, trim: true, lowercase: true, minlength: 3, maxlength: 80 },
 	rsvpEnabled: { type: Boolean, default: false },
+	moderationStatus: { type: String, enum: ["active", "restricted"], default: "active", required: true },
+	moderationReason: { type: String, trim: true, maxlength: 240, default: null },
 }, { timestamps: true, strict: "throw" });
 
 invitationDraftSchema.index({ ownerId: 1, updatedAt: -1 }, { name: "owner_drafts_recent" });
 invitationDraftSchema.index({ ownerId: 1, status: 1, updatedAt: -1 }, { name: "owner_drafts_status_recent" });
 invitationDraftSchema.index({ templateId: 1, status: 1 }, { name: "template_drafts_status" });
 invitationDraftSchema.index({ publicSlug: 1 }, { name: "published_invitation_public_slug_unique", unique: true, sparse: true });
+invitationDraftSchema.index({ status: 1, publishedAt: -1, _id: -1 }, { name: "public_invitation_sitemap" });
 
 export const InvitationDraftModel = model<InvitationDraftRecord>("InvitationDraft", invitationDraftSchema);

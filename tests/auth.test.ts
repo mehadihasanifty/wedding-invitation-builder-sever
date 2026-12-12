@@ -19,6 +19,9 @@ describe("Better Auth and protected profile API", () => {
   const response = await request(app).get("/api/users/me");
   expect(response.status).toBe(401);
   expect(response.body.success).toBe(false);
+  expect((await request(app).get("/api/users/me/deletion-request")).status).toBe(401);
+  expect((await request(app).post("/api/users/me/deletion-request")).status).toBe(401);
+  expect((await request(app).delete("/api/users/me/deletion-request")).status).toBe(401);
  });
 
  it("registers, keeps a session across requests, updates only the signed-in profile, logs out and allows login", async () => {

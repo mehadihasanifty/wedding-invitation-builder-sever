@@ -13,6 +13,10 @@ export const adminObjectIdSchema = z.string().regex(/^[a-f\d]{24}$/i);
 export const adminUserIdSchema = z.string().trim().min(1).max(128).regex(/^[\w-]+$/);
 export const moderationReasonSchema = z.object({ reason: z.string().trim().min(3).max(240) }).strict();
 export const templateStatusSchema = z.object({ status: z.enum(["draft", "published", "archived"]) }).strict();
+export const invitationModerationSchema = z.object({
+  status: z.enum(["active", "restricted"]),
+  reason: z.string().trim().max(240).optional(),
+}).strict().refine((value) => value.status === "active" || (value.reason?.length ?? 0) >= 3, "A moderation reason of at least 3 characters is required when restricting an invitation.");
 
 const templateFields = {
   name: z.string().trim().min(1).max(100),

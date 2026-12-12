@@ -4,6 +4,7 @@ import { InvitationDraftModel } from "../invitations/invitation.model.js";
 import { InvitationViewModel } from "../invitations/invitation-view.model.js";
 import { TemplateModel } from "../templates/template.model.js";
 import { MediaAssetModel } from "../media/media.model.js";
+import { Types } from "mongoose";
 import type { AdminUserQuery } from "./admin.types.js";
 
 export async function getPlatformOverview(auth: AuthInstance, headers: HeadersInit) {
@@ -70,6 +71,42 @@ export async function updatePlatformTemplate(id: string, input: Record<string, u
 export async function moderatePlatformTemplate(id: string, status: "draft" | "published" | "archived") {
   const publishedAt = status === "published" ? new Date() : null;
   return TemplateModel.findByIdAndUpdate(id, { $set: { status, publishedAt } }, { new: true, runValidators: true });
+}
+
+export async function listPlatformInvitations(query: AdminUserQuery) {
+  const filter = query.q ? {
+    $or: [
+      { publicSlug: { $regex: escapeRegex(query.q), $options: "i" } },
+      { ownerId: { $regex: escapeRegex(query.q), $options: "i" } },
+      { "data.bride.firstName": { $regex: escapeRegex(query.q), $options: "i" } },
+      { "data.groom.firstName": { $regex: escapeRegex(query.q), $options: "i" } },
+      { "templateSnapshot.templateName": { $regex: escapeRegex(query.q), $options: "i" } },
+    ],
+  } : {};
+  const [records, total] = await Promise.all([
+    InvitationDraftModel.find(filter).sort({ updatedAt: -1, _id: -1 }).skip((query.page - 1) * query.limit).limit(query.limit)
+      .select("ownerId data.bride.firstName data.bride.preferredName data.groom.firstName data.groom.preferredName templateSnapshot.templateName status publicSlug moderationStatus moderationReason updatedAt").lean(),
+    InvitationDraftModel.countDocuments(filter),
+  ]);
+  return {
+    invitations: records.map((record) => ({
+      id: record._id.toString(), ownerId: record.ownerId,
+      names: [record.data.bride.preferredName || record.data.bride.firstName, record.data.groom.preferredName || record.data.groom.firstName].filter(Boolean).join(" & ") || "Untitled invitation",
+      templateName: record.templateSnapshot?.templateName ?? "Template unavailable",
+      status: record.status, ...(record.publicSlug ? { publicSlug: record.publicSlug } : {}),
+      moderationStatus: record.moderationStatus ?? "active", moderationReason: record.moderationReason ?? null,
+      updatedAt: record.updatedAt?.toISOString() ?? "",
+    })),
+    pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) },
+  };
+}
+
+export async function moderatePlatformInvitation(id: string, status: "active" | "restricted", reason?: string) {
+  return InvitationDraftModel.findByIdAndUpdate(
+    new Types.ObjectId(id),
+    { $set: { moderationStatus: status, moderationReason: status === "restricted" ? reason : null } },
+    { new: true, runValidators: true },
+  ).select("_id moderationStatus moderationReason").lean();
 }
 
 function escapeRegex(value: string) { return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }

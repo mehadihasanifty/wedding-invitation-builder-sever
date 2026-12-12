@@ -3,7 +3,7 @@ import request from "supertest";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/modules/auth/auth.js";
-import { adminTemplateCreateSchema, adminTemplateUpdateSchema, adminUserQuerySchema, moderationReasonSchema, templateStatusSchema } from "../src/modules/admin/admin.validation.js";
+import { adminTemplateCreateSchema, adminTemplateUpdateSchema, adminUserQuerySchema, invitationModerationSchema, moderationReasonSchema, templateStatusSchema } from "../src/modules/admin/admin.validation.js";
 
 function makeApp() {
   return createApp(createAuth(memoryAdapter({ user: [], session: [], account: [], verification: [] })));
@@ -17,6 +17,9 @@ describe("admin controls", () => {
     expect(moderationReasonSchema.safeParse({ reason: "no" }).success).toBe(false);
     expect(templateStatusSchema.safeParse({ status: "published" }).success).toBe(true);
     expect(templateStatusSchema.safeParse({ status: "deleted" }).success).toBe(false);
+    expect(invitationModerationSchema.safeParse({ status: "restricted", reason: "Reported content" }).success).toBe(true);
+    expect(invitationModerationSchema.safeParse({ status: "restricted", reason: "no" }).success).toBe(false);
+    expect(invitationModerationSchema.safeParse({ status: "active" }).success).toBe(true);
     expect(adminTemplateUpdateSchema.safeParse({}).success).toBe(false);
     expect(adminTemplateCreateSchema.safeParse({ name: "unsafe" }).success).toBe(false);
   });
@@ -26,12 +29,15 @@ describe("admin controls", () => {
     const privateRoutes = [
       request(app).get("/api/admin/overview"),
       request(app).get("/api/admin/users"),
+      request(app).get("/api/admin/deletion-requests"),
       request(app).get("/api/admin/templates"),
       request(app).post("/api/admin/templates"),
       request(app).patch("/api/admin/templates/65f123456789012345678901"),
+      request(app).get("/api/admin/invitations"),
+      request(app).patch("/api/admin/invitations/65f123456789012345678901/moderation").send({ status: "restricted", reason: "Reported content" }),
     ];
     const unauthenticated = await Promise.all(privateRoutes);
-    expect(unauthenticated.map((response) => response.status)).toEqual([401, 401, 401, 401, 401]);
+    expect(unauthenticated.map((response) => response.status)).toEqual([401, 401, 401, 401, 401, 401, 401, 401]);
 
     const agent = request.agent(app);
     const registration = await agent.post("/api/auth/sign-up/email").send({ name: "Regular User", email: `regular-${Date.now()}@example.test`, password: "Regular-user-password-2026" });
@@ -43,8 +49,10 @@ describe("admin controls", () => {
       agent.post("/api/admin/templates").send({}),
       agent.patch("/api/admin/templates/65f123456789012345678901").send({ name: "Attempt" }),
       agent.post("/api/admin/users/65f123456789012345678901/ban").send({ reason: "Moderation" }),
+      agent.get("/api/admin/invitations"),
+      agent.patch("/api/admin/invitations/65f123456789012345678901/moderation").send({ status: "restricted", reason: "Reported content" }),
     ]);
-    expect(denied.map((response) => response.status)).toEqual([403, 403, 403, 403, 403, 403]);
+    expect(denied.map((response) => response.status)).toEqual([403, 403, 403, 403, 403, 403, 403, 403]);
   });
 
   it("allows only the trusted admin ID to list users and suspend a regular account", async () => {

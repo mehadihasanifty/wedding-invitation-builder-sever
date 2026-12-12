@@ -2,11 +2,12 @@ import type { RequestHandler } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { sendError, sendSuccess } from "../../shared/api-response.js";
 import { env } from "../../config/env.js";
-import { adminObjectIdSchema, adminTemplateCreateSchema, adminTemplateUpdateSchema, adminUserIdSchema, adminUserQuerySchema, moderationReasonSchema, templateStatusSchema } from "./admin.validation.js";
-import { createPlatformTemplate, getPlatformOverview, listPlatformTemplates, listPlatformUsers, moderatePlatformTemplate, updatePlatformTemplate } from "./admin.service.js";
+import { adminObjectIdSchema, adminTemplateCreateSchema, adminTemplateUpdateSchema, adminUserIdSchema, adminUserQuerySchema, invitationModerationSchema, moderationReasonSchema, templateStatusSchema } from "./admin.validation.js";
+import { createPlatformTemplate, getPlatformOverview, listPlatformInvitations, listPlatformTemplates, listPlatformUsers, moderatePlatformInvitation, moderatePlatformTemplate, updatePlatformTemplate } from "./admin.service.js";
 import type { AuthInstance } from "../auth/auth.js";
+import { listAccountDeletionRequests, processAccountDeletionRequest } from "../users/account-deletion.service.js";
 
-export function createAdminController(auth: AuthInstance): {
+export function createAdminController(auth: AuthInstance, adminUserIds: string[] = env.ADMIN_USER_IDS): {
   overview: RequestHandler;
   users: RequestHandler;
   banUser: RequestHandler;
@@ -15,6 +16,10 @@ export function createAdminController(auth: AuthInstance): {
   createTemplate: RequestHandler;
   updateTemplate: RequestHandler;
   setTemplateStatus: RequestHandler;
+  invitations: RequestHandler;
+  moderateInvitation: RequestHandler;
+  deletionRequests: RequestHandler;
+  processDeletionRequest: RequestHandler;
 } {
   const overview: RequestHandler = async (req, res, next) => {
     try { return sendSuccess(res, "Platform overview retrieved.", await getPlatformOverview(auth, fromNodeHeaders(req.headers))); }
@@ -92,5 +97,40 @@ export function createAdminController(auth: AuthInstance): {
     } catch (error) { return next(error); }
   };
 
-  return { overview, users, banUser, unbanUser, templates, createTemplate, updateTemplate, setTemplateStatus };
+  const invitations: RequestHandler = async (req, res, next) => {
+    try {
+      const parsed = adminUserQuerySchema.safeParse(req.query);
+      if (!parsed.success) return sendError(res, "Invitation filters are invalid.", 400, parsed.error.flatten());
+      return sendSuccess(res, "Invitations retrieved for moderation.", await listPlatformInvitations(parsed.data));
+    } catch (error) { return next(error); }
+  };
+
+  const moderateInvitation: RequestHandler = async (req, res, next) => {
+    try {
+      const id = adminObjectIdSchema.safeParse(req.params.id);
+      const body = invitationModerationSchema.safeParse(req.body);
+      if (!id.success) return sendError(res, "Invitation was not found.", 404);
+      if (!body.success) return sendError(res, "Invitation moderation details are invalid.", 400, body.error.flatten());
+      const result = await moderatePlatformInvitation(id.data, body.data.status, body.data.reason);
+      if (!result) return sendError(res, "Invitation was not found.", 404);
+      return sendSuccess(res, body.data.status === "restricted" ? "Invitation restricted." : "Invitation restored.", { id: result._id.toString(), status: result.moderationStatus, reason: result.moderationReason ?? null });
+    } catch (error) { return next(error); }
+  };
+
+  const deletionRequests: RequestHandler = async (_req, res, next) => {
+    try { return sendSuccess(res, "Pending account deletion requests retrieved.", await listAccountDeletionRequests(auth)); }
+    catch (error) { return next(error); }
+  };
+
+  const processDeletionRequest: RequestHandler = async (req, res, next) => {
+    try {
+      const id = adminUserIdSchema.safeParse(req.params.userId);
+      if (!id.success) return sendError(res, "Account deletion request was not found.", 404);
+      if (adminUserIds.includes(id.data)) return sendError(res, "Configured administrator accounts cannot be deleted through this workflow.", 409);
+      if (!await processAccountDeletionRequest(auth, fromNodeHeaders(req.headers), id.data)) return sendError(res, "Pending account deletion request was not found.", 404);
+      return sendSuccess(res, "The requested account and its associated data were deleted.", { deleted: true });
+    } catch (error) { return next(error); }
+  };
+
+  return { overview, users, banUser, unbanUser, templates, createTemplate, updateTemplate, setTemplateStatus, invitations, moderateInvitation, deletionRequests, processDeletionRequest };
 }

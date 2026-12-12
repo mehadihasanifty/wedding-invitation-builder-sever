@@ -59,7 +59,7 @@ describe("invitation draft foundation", () => {
 
  it("scopes draft queries to the authenticated owner and draft ID", () => {
   expect(buildOwnedDraftFilter("authenticated-user", "65f123456789012345678901")).toEqual({ _id: "65f123456789012345678901", ownerId: "authenticated-user", status: { $in: ["draft", "published"] } });
-  expect(buildPublicInvitationFilter("avery-and-jordan")).toEqual({ publicSlug: "avery-and-jordan", status: "published" });
+  expect(buildPublicInvitationFilter("avery-and-jordan")).toEqual({ publicSlug: "avery-and-jordan", status: "published", moderationStatus: { $ne: "restricted" } });
   const uniqueSlugIndex = InvitationDraftModel.schema.indexes().find(([fields]) => "publicSlug" in fields);
   expect(uniqueSlugIndex?.[1]).toMatchObject({ unique: true, sparse: true });
  });
@@ -106,6 +106,7 @@ describe("invitation draft foundation", () => {
   expect(buildOwnedRsvpInvitationFilter("authenticated-user", "65f123456789012345678901")).toEqual({ _id: "65f123456789012345678901", ownerId: "authenticated-user", status: { $in: ["draft", "published"] } });
   const draft = new InvitationDraftModel({ ownerId: "authenticated-user", templateId: "65f123456789012345678901", data: blankDraftData, currentStep: 0, status: "draft" });
   expect(draft.rsvpEnabled).toBe(false);
+  expect(draft.moderationStatus).toBe("active");
   expect(draft.schema.indexes().map(([fields]) => fields)).toContainEqual({ publicSlug: 1 });
  });
 

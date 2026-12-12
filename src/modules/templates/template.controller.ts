@@ -3,7 +3,8 @@ import { fromNodeHeaders } from "better-auth/node";
 import type { AuthInstance } from "../auth/auth.js";
 import { sendError, sendSuccess } from "../../shared/api-response.js";
 import { templateIdSchema, templateListQuerySchema, templateSlugSchema } from "./template.validation.js";
-import { findPublishedTemplate, findPublishedTemplateById, listPublishedTemplates, listUserFavorites, removeTemplateFavorite, setTemplateFavorite } from "./template.service.js";
+import { findPublishedTemplate, findPublishedTemplateById, listPublishedTemplateSitemapEntries, listPublishedTemplates, listUserFavorites, removeTemplateFavorite, setTemplateFavorite } from "./template.service.js";
+import { sitemapPageQuerySchema } from "../../shared/sitemap.validation.js";
 
 export function createTemplateController(auth: AuthInstance): {
 	list: RequestHandler;
@@ -12,6 +13,7 @@ export function createTemplateController(auth: AuthInstance): {
 	favorites: RequestHandler;
 	addFavorite: RequestHandler;
 	deleteFavorite: RequestHandler;
+ sitemap: RequestHandler;
 } {
  const getUserId = async (req: Parameters<RequestHandler>[0]) => (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user.id;
  const list: RequestHandler = async (req, res, next) => {
@@ -46,6 +48,14 @@ export function createTemplateController(auth: AuthInstance): {
    return sendSuccess(res, "Template retrieved.", template);
   } catch (error) { return next(error); }
  };
+ const sitemap: RequestHandler = async (req, res, next) => {
+  try {
+   const parsed = sitemapPageQuerySchema.safeParse(req.query);
+   if (!parsed.success) return sendError(res, "Sitemap page is invalid.", 400, parsed.error.flatten());
+   res.set("Cache-Control", "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400");
+   return sendSuccess(res, "Published template sitemap entries retrieved.", await listPublishedTemplateSitemapEntries(parsed.data.page));
+  } catch (error) { return next(error); }
+ };
  const favorites: RequestHandler = async (req, res, next) => {
   try {
    const userId = req.authSession?.user.id;
@@ -73,5 +83,5 @@ export function createTemplateController(auth: AuthInstance): {
    return sendSuccess(res, "Template removed from your favorites.", { templateId: parsedId.data, isFavorite: false });
   } catch (error) { return next(error); }
  };
- return { list, detail, byId, favorites, addFavorite, deleteFavorite };
+ return { list, detail, byId, favorites, addFavorite, deleteFavorite, sitemap };
 }

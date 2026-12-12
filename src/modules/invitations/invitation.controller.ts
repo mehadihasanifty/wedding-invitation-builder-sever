@@ -1,9 +1,31 @@
 import type { RequestHandler } from "express";
 import { sendError, sendSuccess } from "../../shared/api-response.js";
 import { createInvitationDraftSchema, guestListQuerySchema, invitationDraftIdSchema, publicSlugParamSchema, publishInvitationSchema, rsvpSettingsSchema, rsvpSubmissionSchema, updateInvitationSlugSchema, updateInvitationDraftSchema, visitorIdSchema } from "./invitation.validation.js";
-import { createInvitationDraft, deleteOwnedInvitation, duplicateOwnedInvitation, findOwnedInvitationDraft, findPublicInvitation, listOwnedInvitations, publishOwnedInvitation, setOwnedRsvpEnabled, unpublishOwnedInvitation, updateOwnedInvitationDraft, updateOwnedInvitationSlug } from "./invitation.service.js";
+import { createInvitationDraft, deleteOwnedInvitation, duplicateOwnedInvitation, findOwnedInvitationDraft, findPublicInvitation, listOwnedInvitations, listPublishedInvitationSitemapEntries, publishOwnedInvitation, setOwnedRsvpEnabled, unpublishOwnedInvitation, updateOwnedInvitationDraft, updateOwnedInvitationSlug } from "./invitation.service.js";
 import { invitationListQuerySchema } from "./invitation.validation.js";
 import { exportOwnedGuestResponses, getOwnedInvitationAnalytics, listOwnedGuestResponses, recordPublicInvitationView, submitPublicRsvp } from "./rsvp.service.js";
+import type { AuthInstance } from "../auth/auth.js";
+import { env } from "../../config/env.js";
+import { emailService } from "../notifications/email.service.js";
+import { getNotificationPreferences } from "../notifications/notification-preference.service.js";
+import { sitemapPageQuerySchema } from "../../shared/sitemap.validation.js";
+
+function coupleName(invitation: { data: { bride: { preferredName: string; firstName: string }; groom: { preferredName: string; firstName: string } } }) {
+	return [invitation.data.bride.preferredName || invitation.data.bride.firstName, invitation.data.groom.preferredName || invitation.data.groom.firstName].filter(Boolean).join(" & ") || "there";
+}
+
+async function notifySafely(event: string, operation: () => Promise<unknown>) {
+	try { await operation(); } catch (error) { console.warn("notification.delivery_failed", { event, errorType: error instanceof Error ? error.name : "unknown" }); }
+}
+
+async function sendInvitationNotification(ownerId: string, email: string, invitation: NonNullable<Awaited<ReturnType<typeof publishOwnedInvitation>>>, event: "published" | "updated" | "unpublished") {
+	const prefs = await getNotificationPreferences(ownerId);
+	if (!prefs.invitationEmailsEnabled) return;
+	const couple = coupleName(invitation);
+	if (event === "published" && invitation.publicSlug) return emailService.sendInvitationPublished(email, couple, new URL(`/invite/${invitation.publicSlug}`, env.CLIENT_ORIGIN).toString(), invitation.id, invitation.publishedAt);
+	if (event === "updated" && invitation.status === "published" && invitation.publicSlug) return emailService.sendInvitationUpdated(email, couple, new URL(`/invite/${invitation.publicSlug}`, env.CLIENT_ORIGIN).toString(), invitation.id);
+	if (event === "unpublished") return emailService.sendInvitationUnpublished(email, couple, invitation.id);
+}
 
 export const listDrafts: RequestHandler = async (req, res, next) => {
  try {
@@ -25,7 +47,17 @@ export const getPublicInvitation: RequestHandler = async (req, res, next) => {
 	} catch (error) { return next(error); }
 };
 
-export const submitRsvp: RequestHandler = async (req, res, next) => {
+export const getPublicInvitationSitemap: RequestHandler = async (_req, res, next) => {
+	try {
+		const parsed = sitemapPageQuerySchema.safeParse(_req.query);
+		if (!parsed.success) return sendError(res, "Sitemap page is invalid.", 400, parsed.error.flatten());
+		res.set("Cache-Control", "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400");
+		return sendSuccess(res, "Published invitation sitemap entries retrieved.", await listPublishedInvitationSitemapEntries(parsed.data.page));
+	} catch (error) { return next(error); }
+};
+
+export function submitRsvp(auth: AuthInstance): RequestHandler {
+	return async (req, res, next) => {
 	try {
 		const slug = publicSlugParamSchema.safeParse(req.params.slug);
 		const submission = rsvpSubmissionSchema.safeParse(req.body);
@@ -33,9 +65,17 @@ export const submitRsvp: RequestHandler = async (req, res, next) => {
 		if (!submission.success) return sendError(res, "Please check the RSVP details and try again.", 400, submission.error.flatten());
 		const result = await submitPublicRsvp(slug.data, submission.data);
 		if (!result) return sendError(res, "This invitation is not accepting responses.", 404);
-		return sendSuccess(res, "Your response has been received. Thank you.", result, 201);
+		void notifySafely("rsvp", async () => {
+			const preferences = await getNotificationPreferences(result.ownerId);
+			if (!preferences.rsvpEmailsEnabled) return;
+			const context = await auth.$context;
+			const owner = await context.internalAdapter.findUserById(result.ownerId);
+			if (owner) await emailService.sendRsvp(owner.email, result.coupleName, "A guest", submission.data.response, submission.data.attendeeCount, new URL("/dashboard", env.CLIENT_ORIGIN).toString(), result.responseId);
+		});
+		return sendSuccess(res, "Your response has been received. Thank you.", { submitted: true }, 201);
 	} catch (error) { return next(error); }
-};
+	};
+}
 
 export const trackPublicView: RequestHandler = async (req, res, next) => {
 	try {
@@ -113,6 +153,8 @@ export const publishDraft: RequestHandler = async (req, res, next) => {
 		if (!ownerId) return sendError(res, "Authentication is required.", 401);
 		const invitation = await publishOwnedInvitation(ownerId, parsedId.data, parsedBody.data.slug);
 		if (!invitation) return sendError(res, "Invitation was not found.", 404);
+		const email = req.authSession?.user.email;
+		if (email) void notifySafely("invitation_published", () => sendInvitationNotification(ownerId, email, invitation, "published"));
 		return sendSuccess(res, "Invitation published.", invitation);
 	} catch (error) { return next(error); }
 };
@@ -125,6 +167,8 @@ export const unpublishDraft: RequestHandler = async (req, res, next) => {
 		if (!ownerId) return sendError(res, "Authentication is required.", 401);
 		const invitation = await unpublishOwnedInvitation(ownerId, parsedId.data);
 		if (!invitation) return sendError(res, "Published invitation was not found.", 404);
+		const email = req.authSession?.user.email;
+		if (email) void notifySafely("invitation_unpublished", () => sendInvitationNotification(ownerId, email, invitation, "unpublished"));
 		return sendSuccess(res, "Invitation unpublished. Its public URL is reserved for you.", invitation);
 	} catch (error) { return next(error); }
 };
@@ -177,6 +221,8 @@ export const updateDraft: RequestHandler = async (req, res, next) => {
   if (!ownerId) return sendError(res, "Authentication is required.", 401);
   const draft = await updateOwnedInvitationDraft(ownerId, parsedId.data, parsedBody.data);
   if (!draft) return sendError(res, "Draft was not found.", 404);
+  const email = req.authSession?.user.email;
+  if (email && draft.status === "published") void notifySafely("invitation_updated", () => sendInvitationNotification(ownerId, email, draft, "updated"));
   return sendSuccess(res, "Invitation draft updated.", draft);
  } catch (error) { return next(error); }
 };

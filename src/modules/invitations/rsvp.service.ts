@@ -13,11 +13,11 @@ function missingInvitationError() { return Object.assign(new Error("Invitation w
 function duplicateResponseError() { return Object.assign(new Error("A response has already been submitted with this guest name."), { status: 409 }); }
 
 export async function submitPublicRsvp(slug: string, submission: RsvpSubmission) {
-	const invitation = await InvitationDraftModel.findOne({ publicSlug: slug, status: "published", rsvpEnabled: true }).select("_id ownerId").lean();
+	const invitation = await InvitationDraftModel.findOne({ publicSlug: slug, status: "published", moderationStatus: { $ne: "restricted" }, rsvpEnabled: true }).select("_id ownerId data.bride data.groom").lean();
 	if (!invitation) return null;
 	const normalizedGuestName = submission.guestName.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ").trim();
 	try {
-		await GuestResponseModel.create({
+		const response = await GuestResponseModel.create({
 			ownerId: invitation.ownerId,
 			invitationId: invitation._id,
 			guestName: submission.guestName,
@@ -26,7 +26,9 @@ export async function submitPublicRsvp(slug: string, submission: RsvpSubmission)
 			attendeeCount: submission.attendeeCount,
 			message: submission.message,
 		});
-		return { submitted: true } as const;
+		const bride = invitation.data.bride.preferredName || invitation.data.bride.firstName;
+		const groom = invitation.data.groom.preferredName || invitation.data.groom.firstName;
+		return { submitted: true, responseId: response._id.toString(), ownerId: invitation.ownerId, coupleName: [bride, groom].filter(Boolean).join(" & ") || "your wedding" } as const;
 	} catch (error) {
 		if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) throw duplicateResponseError();
 		throw error;
@@ -34,7 +36,7 @@ export async function submitPublicRsvp(slug: string, submission: RsvpSubmission)
 }
 
 export async function recordPublicInvitationView(slug: string, visitorId: string, now = new Date()) {
-	const invitation = await InvitationDraftModel.findOne({ publicSlug: slug, status: "published" }).select("_id ownerId").lean();
+	const invitation = await InvitationDraftModel.findOne({ publicSlug: slug, status: "published", moderationStatus: { $ne: "restricted" } }).select("_id ownerId").lean();
 	if (!invitation) return false;
 	const visitorHash = createHash("sha256").update(visitorId).digest("hex");
 	const day = now.toISOString().slice(0, 10);

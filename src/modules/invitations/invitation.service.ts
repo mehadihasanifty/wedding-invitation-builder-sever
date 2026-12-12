@@ -17,10 +17,12 @@ export interface InvitationDraftView {
 	publicSlug?: string;
 	publishedAt?: string | null;
 	rsvpEnabled: boolean;
+	moderationStatus: "active" | "restricted";
+	moderationReason?: string | null;
  updatedAt: string;
 }
 
-type PersistedDraft = Pick<InvitationDraftRecord, "templateId" | "data" | "templateSnapshot" | "currentStep" | "status" | "publicSlug" | "publishedAt" | "rsvpEnabled" | "updatedAt"> & { _id: Types.ObjectId };
+type PersistedDraft = Pick<InvitationDraftRecord, "templateId" | "data" | "templateSnapshot" | "currentStep" | "status" | "publicSlug" | "publishedAt" | "rsvpEnabled" | "moderationStatus" | "moderationReason" | "updatedAt"> & { _id: Types.ObjectId };
 
 function toDraftView(draft: PersistedDraft): InvitationDraftView {
  const data: InvitationDraftData = {
@@ -34,6 +36,7 @@ function toDraftView(draft: PersistedDraft): InvitationDraftView {
   id: draft._id.toString(), templateId: draft.templateId.toString(),
   data, ...(draft.templateSnapshot ? { templateSnapshot: draft.templateSnapshot } : {}), currentStep: draft.currentStep, status: draft.status,
 	...(draft.publicSlug ? { publicSlug: draft.publicSlug } : {}), publishedAt: draft.publishedAt?.toISOString() ?? null, rsvpEnabled: draft.rsvpEnabled ?? false,
+	moderationStatus: draft.moderationStatus ?? "active", moderationReason: draft.moderationReason ?? null,
   updatedAt: draft.updatedAt?.toISOString() ?? new Date().toISOString(),
  };
 }
@@ -88,6 +91,7 @@ function conflictError() { return Object.assign(new Error("That public URL is al
 export async function publishOwnedInvitation(ownerId: string, invitationId: string, requestedSlug?: string) {
 	const existing = await InvitationDraftModel.findOne(buildOwnedDraftFilter(ownerId, invitationId)).lean();
 	if (!existing) return null;
+	if (existing.moderationStatus === "restricted") throw Object.assign(new Error("This invitation is restricted by an administrator and cannot be published. Contact support if you believe this is a mistake."), { status: 403 });
 	const issues = getInvitationPublishIssues(existing.data);
 	if (issues.length) throw Object.assign(new Error("Complete the required invitation details before publishing."), { status: 422, details: issues });
 	const base = requestedSlug ?? existing.publicSlug ?? slugifyInvitation(existing.data);
@@ -159,6 +163,35 @@ export async function findPublicInvitation(slug: string): Promise<PublicInvitati
 	};
 }
 
+export const INVITATION_SITEMAP_PAGE_SIZE = 40_000;
+
+export function buildPublicInvitationSitemapFilter(): mongoose.QueryFilter<InvitationDraftRecord> {
+ return {
+  status: "published",
+  moderationStatus: { $ne: "restricted" },
+  publishedAt: { $ne: null },
+  publicSlug: { $type: "string", $regex: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
+ };
+}
+
+export async function listPublishedInvitationSitemapEntries(page?: number) {
+ const filter = buildPublicInvitationSitemapFilter();
+ const total = await InvitationDraftModel.countDocuments(filter);
+ const pages = Math.ceil(total / INVITATION_SITEMAP_PAGE_SIZE);
+ const records = page === undefined ? [] : await InvitationDraftModel.find(filter)
+  .select("publicSlug publishedAt updatedAt")
+  .sort({ publishedAt: -1, _id: -1 })
+  .skip((page - 1) * INVITATION_SITEMAP_PAGE_SIZE)
+  .limit(INVITATION_SITEMAP_PAGE_SIZE)
+  .lean();
+ return {
+  entries: records.flatMap((record) => record.publicSlug && record.publishedAt
+   ? [{ slug: record.publicSlug, lastModified: (record.updatedAt ?? record.publishedAt).toISOString() }]
+   : []),
+  pagination: { page: page ?? null, limit: INVITATION_SITEMAP_PAGE_SIZE, total, pages },
+ };
+}
+
 export async function setOwnedRsvpEnabled(ownerId: string, invitationId: string, enabled: boolean) {
 	const invitation = await InvitationDraftModel.findOneAndUpdate(
 		{ _id: invitationId, ownerId, status: { $in: ["draft", "published"] } },
@@ -169,7 +202,7 @@ export async function setOwnedRsvpEnabled(ownerId: string, invitationId: string,
 }
 
 export async function findPublicRsvpInvitation(slug: string) {
-	return InvitationDraftModel.findOne({ publicSlug: slug, status: "published", rsvpEnabled: true }).select("_id ownerId").lean();
+	return InvitationDraftModel.findOne({ publicSlug: slug, status: "published", moderationStatus: { $ne: "restricted" }, rsvpEnabled: true }).select("_id ownerId").lean();
 }
 
 export function buildOwnedDraftFilter(ownerId: string, draftId: string): mongoose.QueryFilter<InvitationDraftRecord> {
@@ -177,7 +210,7 @@ export function buildOwnedDraftFilter(ownerId: string, draftId: string): mongoos
 }
 
 export function buildPublicInvitationFilter(slug: string): mongoose.QueryFilter<InvitationDraftRecord> {
-	return { publicSlug: slug, status: "published" };
+	return { publicSlug: slug, status: "published", moderationStatus: { $ne: "restricted" } };
 }
 
 export function buildOwnedInvitationListFilter(ownerId: string, query: Pick<InvitationListQuery, "q" | "status">): mongoose.QueryFilter<InvitationDraftRecord> {
@@ -225,6 +258,8 @@ export async function listOwnedInvitations(ownerId: string, query: InvitationLis
    previewImageUrl: template?.previewImageUrl ?? null,
    coupleNames,
    status: record.status,
+   moderationStatus: record.moderationStatus ?? "active",
+   moderationReason: record.moderationReason ?? null,
    currentStep: record.currentStep,
    createdAt: record.createdAt?.toISOString() ?? new Date().toISOString(),
    updatedAt: record.updatedAt?.toISOString() ?? new Date().toISOString(),

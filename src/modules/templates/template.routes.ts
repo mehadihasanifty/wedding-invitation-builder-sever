@@ -8,6 +8,7 @@ export function createTemplateRouter(auth: AuthInstance) {
  const controller = createTemplateController(auth);
  const requireAuth = createRequireAuth(auth);
  router.get("/", controller.list);
+ router.get("/sitemap", controller.sitemap);
  router.get("/by-id/:id", controller.byId);
  router.get("/favorites", requireAuth, controller.favorites);
  router.post("/:id/favorite", requireAuth, controller.addFavorite);

@@ -7,7 +7,7 @@ import { createAdminController } from "./admin.controller.js";
 
 export function createAdminRouter(auth: AuthInstance, adminUserIds: string[] = env.ADMIN_USER_IDS) {
   const router = Router();
-  const controller = createAdminController(auth);
+  const controller = createAdminController(auth, adminUserIds);
   router.use(createRequireAuth(auth), (req, res, next) => {
     if (!req.authSession || !adminUserIds.includes(req.authSession.user.id)) return sendError(res, "Administrator access is required.", 403);
     return next();
@@ -20,5 +20,9 @@ export function createAdminRouter(auth: AuthInstance, adminUserIds: string[] = e
   router.post("/templates", controller.createTemplate);
   router.patch("/templates/:id", controller.updateTemplate);
   router.patch("/templates/:id/status", controller.setTemplateStatus);
+  router.get("/invitations", controller.invitations);
+  router.patch("/invitations/:id/moderation", controller.moderateInvitation);
+  router.get("/deletion-requests", controller.deletionRequests);
+  router.post("/deletion-requests/:userId/process", controller.processDeletionRequest);
   return router;
 }

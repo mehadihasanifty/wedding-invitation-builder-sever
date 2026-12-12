@@ -3,7 +3,7 @@ import rateLimit from "express-rate-limit";
 import type { AuthInstance } from "../auth/auth.js";
 import { createRequireAuth } from "../../middlewares/require-auth.js";
 import { sendError } from "../../shared/api-response.js";
-import { changeInvitationSlug, createDraft, deleteDraft, duplicateDraft, exportGuestResponses, getDraft, getPublicInvitation, invitationAnalytics, listDrafts, listGuestResponses, publishDraft, setRsvpSettings, submitRsvp, trackPublicView, unpublishDraft, updateDraft } from "./invitation.controller.js";
+import { changeInvitationSlug, createDraft, deleteDraft, duplicateDraft, exportGuestResponses, getDraft, getPublicInvitation, getPublicInvitationSitemap, invitationAnalytics, listDrafts, listGuestResponses, publishDraft, setRsvpSettings, submitRsvp, trackPublicView, unpublishDraft, updateDraft } from "./invitation.controller.js";
 
 const publicRsvpRateLimit = rateLimit({
 	windowMs: 15 * 60_000,
@@ -23,8 +23,9 @@ const publicViewRateLimit = rateLimit({
 
 export function createInvitationRouter(auth: AuthInstance) {
  const router = Router();
+	router.get("/public/sitemap", getPublicInvitationSitemap);
 	router.get("/public/:slug", getPublicInvitation);
-	router.post("/public/:slug/rsvp", publicRsvpRateLimit, submitRsvp);
+	router.post("/public/:slug/rsvp", publicRsvpRateLimit, submitRsvp(auth));
 	router.post("/public/:slug/views", publicViewRateLimit, trackPublicView);
  router.use(createRequireAuth(auth));
  router.get("/drafts", listDrafts);

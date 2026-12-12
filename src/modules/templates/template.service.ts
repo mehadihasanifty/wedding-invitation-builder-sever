@@ -91,6 +91,24 @@ export async function findPublishedTemplate(slug: string, userId?: string) {
  return toTemplateCard(record, isFavorite);
 }
 
+export const SITEMAP_PAGE_SIZE = 40_000;
+
+export async function listPublishedTemplateSitemapEntries(page?: number) {
+ const filter = { status: "published" } as const;
+ const total = await TemplateModel.countDocuments(filter);
+ const pages = Math.ceil(total / SITEMAP_PAGE_SIZE);
+ const records = page === undefined ? [] : await TemplateModel.find(filter)
+  .select("slug publishedAt updatedAt")
+  .sort({ publishedAt: -1, _id: -1 })
+  .skip((page - 1) * SITEMAP_PAGE_SIZE)
+  .limit(SITEMAP_PAGE_SIZE)
+  .lean();
+ return {
+  entries: records.map((record) => ({ slug: record.slug, lastModified: (record.updatedAt ?? record.publishedAt ?? new Date()).toISOString() })),
+  pagination: { page: page ?? null, limit: SITEMAP_PAGE_SIZE, total, pages },
+ };
+}
+
 export async function findPublishedTemplateById(id: string, userId?: string) {
  const record = await TemplateModel.findOne({ _id: id, status: "published" }).lean();
  if (!record) return null;
