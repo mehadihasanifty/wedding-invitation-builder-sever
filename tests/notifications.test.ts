@@ -33,6 +33,14 @@ describe("notification email service", () => {
 		expect(email.html).toContain("&lt;img src=x");
 	});
 
+	it("renders support replies as escaped text with a stable private reference", () => {
+		const email = emailTemplates.supportResponse("Avery", "<script>title</script>", "<img src=x onerror=alert(1)>", "ticket-123");
+		expect(email.html).not.toContain("<script>");
+		expect(email.html).not.toContain("<img src=x");
+		expect(email.html).toContain("&lt;img src=x");
+		expect(email.text).toContain("ticket-123");
+	});
+
 	it("stores only the supported owner notification preferences", async () => {
 		const preference = new NotificationPreferenceModel({ userId: "user-1", invitationEmailsEnabled: false, rsvpEmailsEnabled: true });
 		await expect(preference.validate()).resolves.toBeUndefined();

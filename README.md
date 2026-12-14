@@ -8,6 +8,24 @@ Express 5 and TypeScript API. Requires Node.js 20+, npm, and MongoDB. Copy `.env
 - `npm test` — Better Auth and protected API integration tests
 
 The process connects to MongoDB before listening. Health endpoint: `GET /api/health`.
+
+## Environment variables
+
+| Variable | Purpose | Required |
+| --- | --- | --- |
+| `NODE_ENV` | `development`, `test`, or `production`; production enforces HTTPS origins and required providers/admin setup. | No; defaults to development |
+| `PORT` | HTTP listen port. | No; defaults to 5000 |
+| `MONGODB_URI` | Private MongoDB/Atlas connection string. | Yes |
+| `CLIENT_ORIGIN` | Exact frontend origin allowed by credentialed CORS. | No; defaults to `http://localhost:3000` |
+| `BETTER_AUTH_URL` | Public API origin used by Better Auth. | No; defaults to `http://localhost:5000` |
+| `BETTER_AUTH_SECRET` | Private Better Auth signing/encryption secret, at least 32 characters. | Yes |
+| `ADMIN_USER_IDS` | Comma-separated trusted Better Auth IDs. Required in production. | Production only |
+| `TRUST_PROXY_HOPS` | Exact trusted reverse proxy count. | No; defaults to `0` |
+| `COOKIE_SAME_SITE` | `lax`, `strict`, or `none`; `none` requires production HTTPS. | No; defaults to `lax` |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Server-only media provider credentials; set all or none. Production requires them. | Production only |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Server-only transactional email credentials/sender. Configure together. | Optional in development; production requires both |
+
+Keep secrets in the deployment secret manager, never in `NEXT_PUBLIC_*`, source control, or logs. See [OPERATIONS.md](./OPERATIONS.md) for deployment, monitoring, backups, restore drills, incident response, and rollback steps. Production provider settings and backups are not verified by a local build.
 # Authentication configuration
 
 Better Auth is served by Express at `BETTER_AUTH_URL` (default `http://localhost:5000`). Set `BETTER_AUTH_SECRET` to a private random value of at least 32 characters. `CLIENT_ORIGIN` must match the frontend origin and the browser client sends credentials.

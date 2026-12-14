@@ -43,6 +43,7 @@ export function createEmailService(transport: EmailTransport | undefined = defau
 		sendInvitationUpdated: (to: string, couple: string, url: string, id: string) => send(to, emailTemplates.invitationUpdated(couple, url), `invitation:${id}:updated:${new Date().toISOString().slice(0, 10)}`),
 		sendInvitationUnpublished: (to: string, couple: string, id: string) => send(to, emailTemplates.invitationUnpublished(couple), `invitation:${id}:unpublished:${new Date().toISOString().slice(0, 10)}`),
 		sendRsvp: (to: string, couple: string, name: string, response: string, count: number, url: string, responseId: string) => send(to, emailTemplates.rsvpReceived(couple, name, response, count, url), `rsvp:${responseId}`),
+		sendSupportResponse: (to: string, name: string, subject: string, response: string, ticketId: string, respondedAt: string) => send(to, emailTemplates.supportResponse(name, subject, response, ticketId), `support:${ticketId}:response:${respondedAt}`),
 	};
 }
 

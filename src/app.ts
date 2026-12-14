@@ -15,12 +15,16 @@ import { createTemplateRouter } from "./modules/templates/template.routes.js";
 import { createInvitationRouter } from "./modules/invitations/invitation.routes.js";
 import { createMediaRouter } from "./modules/media/media.routes.js";
 import { createAdminRouter } from "./modules/admin/admin.routes.js";
+import { createSupportRouter } from "./modules/support/support.routes.js";
 import rateLimit from "express-rate-limit";
+import { requestContext } from "./middlewares/request-context.js";
+import { logEvent } from "./shared/logger.js";
 
 export function createApp(auth: ReturnType<typeof createAuth>, adminUserIds = env.ADMIN_USER_IDS) {
  const app = express();
  app.disable("x-powered-by");
  app.use(helmet());
+ app.use(requestContext);
  app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
  app.options("/{*splat}", cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
 
@@ -30,6 +34,12 @@ export function createApp(auth: ReturnType<typeof createAuth>, adminUserIds = en
  app.use("/api/auth/sign-up/email", authRateLimit);
  app.use("/api/auth/forget-password", authRateLimit);
  app.use("/api/auth/reset-password", authRateLimit);
+	app.use("/api/auth", (req, res, next) => {
+		res.once("finish", () => {
+			if (res.statusCode >= 400) logEvent("warn", "auth.request_failed", { requestId: req.requestId, method: req.method, route: req.path, status: res.statusCode });
+		});
+		next();
+	});
 
  app.get("/api/auth/config", (_req, res) => sendSuccess(res, "Authentication configuration retrieved.", { passwordRecoveryEnabled }));
 
@@ -37,6 +47,7 @@ export function createApp(auth: ReturnType<typeof createAuth>, adminUserIds = en
  app.all("/api/auth/*splat", toNodeHandler(auth));
  app.use(express.json({ limit: "1mb" }));
  app.use("/api/users", createUsersRouter(auth, createRequireAuth(auth)));
+ app.use("/api/support", createSupportRouter(auth, createRequireAuth(auth)));
  app.use("/api/templates", createTemplateRouter(auth));
  app.use("/api/invitations", createInvitationRouter(auth));
  app.use("/api/media", createMediaRouter(auth));
