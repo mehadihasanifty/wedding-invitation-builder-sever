@@ -1,11 +1,8 @@
 import { createServer } from "node:http";
 import type { Server } from "node:http";
-import { createApp } from "./app.js";
-import { connectDatabase, disconnectDatabase } from "./config/database.js";
+import { initializeApplication } from "./bootstrap.js";
+import { disconnectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
-import mongoose from "mongoose";
-import { mongodbAdapter } from "@better-auth/mongo-adapter";
-import { createAuth } from "./modules/auth/auth.js";
 import { logEvent } from "./shared/logger.js";
 import { closeHttpServer } from "./shared/server-shutdown.js";
 
@@ -14,18 +11,9 @@ let shuttingDown = false;
 let shutdownFailed = false;
 
 async function start() {
-	await connectDatabase();
+	const app = await initializeApplication();
 	if (shuttingDown) { await disconnectDatabase(); return; }
-	const database = mongoose.connection.db;
-	if (!database) throw new Error("MongoDB connection did not expose a database.");
-	const topology = await database.admin().command({ hello: 1 }) as { setName?: unknown; msg?: unknown };
-	if (shuttingDown) { await disconnectDatabase(); return; }
-	const supportsTransactions = typeof topology.setName === "string" || topology.msg === "isdbgrid";
-	const auth = createAuth(mongodbAdapter(database, {
-		client: mongoose.connection.getClient(),
-		transaction: supportsTransactions,
-	}));
-	const apiServer = createServer(createApp(auth));
+	const apiServer = createServer(app);
 	server = apiServer;
 	await new Promise<void>((resolve, reject) => {
 		const onError = (error: Error) => { apiServer.off("listening", onListening); reject(error); };

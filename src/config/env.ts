@@ -5,6 +5,7 @@ const schema = z.object({
  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
  PORT: z.coerce.number().int().min(1).max(65535).default(5000),
  MONGODB_URI: z.string().trim().min(1, "MONGODB_URI is required."),
+ MONGODB_DB_NAME: z.string().trim().min(1).default("wedding-invitation-builder"),
  CLIENT_ORIGIN: z.string().url().default("http://localhost:3000"),
  BETTER_AUTH_URL: z.string().url().default("http://localhost:5000"),
  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),

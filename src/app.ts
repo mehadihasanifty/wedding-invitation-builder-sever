@@ -57,3 +57,23 @@ export function createApp(auth: ReturnType<typeof createAuth>, adminUserIds = en
  app.use(errorHandler);
  return app;
 }
+
+// Vercel imports the default export as a request handler. Initialize once per
+// instance and leave local HTTP listening to server.ts.
+const deploymentApp = express();
+let initializedApp: Promise<ReturnType<typeof createApp>> | undefined;
+
+deploymentApp.use(async (req, res, next) => {
+ try {
+  initializedApp ??= import("./bootstrap.js")
+   .then(({ initializeApplication }) => initializeApplication())
+   .catch((error: unknown) => { initializedApp = undefined; throw error; });
+  const app = await initializedApp;
+  app(req, res, next);
+ } catch (error) {
+  logEvent("error", "deployment.initialization_failed", { errorType: error instanceof Error ? error.name : "UnknownError" });
+  res.status(503).json({ success: false, message: "Service temporarily unavailable." });
+ }
+});
+
+export default deploymentApp;

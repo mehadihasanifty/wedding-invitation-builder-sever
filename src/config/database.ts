@@ -12,7 +12,7 @@ mongoose.connection.on("error", (error: unknown) => logEvent("error", "database.
 export async function connectDatabase() {
  mongoose.set("strictQuery", true);
  await retryDatabaseConnect(
-  () => mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 10_000, connectTimeoutMS: 10_000, socketTimeoutMS: 45_000 }),
+  () => mongoose.connect(env.MONGODB_URI, { dbName: env.MONGODB_DB_NAME, serverSelectionTimeoutMS: 10_000, connectTimeoutMS: 10_000, socketTimeoutMS: 45_000 }),
  );
  logEvent("info", "database.connected", { component: "mongodb", databaseState: "connected" });
 }
