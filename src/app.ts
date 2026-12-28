@@ -59,11 +59,14 @@ export function createApp(
   }
 
   // Root API status route
-  app.get("/", (_req, res) => {
+app.get("/", (_req, res) => {
   sendSuccess(
     res,
     "Wedding Invitation API is running.",
-    {}
+    {
+      service: "Wedding Invitation Builder API",
+      status: "running",
+    }
   );
 });
 
