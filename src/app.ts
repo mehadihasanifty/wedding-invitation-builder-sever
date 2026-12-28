@@ -30,6 +30,13 @@ export function createApp(
 
   app.disable("x-powered-by");
 
+  app.get("/", (_req, res) =>
+    sendSuccess(res, "Wedding Invitation Builder API.", {
+      health: "/api/health",
+    })
+  );
+  app.get("/favicon.ico", (_req, res) => res.status(204).end());
+
   // Security middleware
   app.use(helmet());
 
