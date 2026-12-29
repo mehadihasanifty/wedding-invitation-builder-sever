@@ -2,17 +2,15 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
-import type { BetterAuthOptions } from "better-auth";
 import { toNodeHandler } from "better-auth/node";
 import rateLimit from "express-rate-limit";
 
-import { env } from "./config/env.js";
+import { env, passwordRecoveryEnabled } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error-handler.js";
 import { createAuth } from "./modules/auth/auth.js";
 import { createRequireAuth } from "./middlewares/require-auth.js";
 import { createUsersRouter } from "./modules/users/users.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
-import { passwordRecoveryEnabled } from "./config/env.js";
 import { sendSuccess } from "./shared/api-response.js";
 import { createTemplateRouter } from "./modules/templates/template.routes.js";
 import { createInvitationRouter } from "./modules/invitations/invitation.routes.js";
@@ -22,6 +20,11 @@ import { createSupportRouter } from "./modules/support/support.routes.js";
 import { requestContext } from "./middlewares/request-context.js";
 import { logEvent } from "./shared/logger.js";
 
+const corsOptions = {
+  origin: env.CLIENT_ORIGIN,
+  credentials: true,
+};
+
 export function createApp(
   auth: ReturnType<typeof createAuth>,
   adminUserIds = env.ADMIN_USER_IDS
@@ -30,13 +33,6 @@ export function createApp(
 
   app.disable("x-powered-by");
 
-  app.get("/", (_req, res) =>
-    sendSuccess(res, "Wedding Invitation Builder API.", {
-      health: "/api/health",
-    })
-  );
-  app.get("/favicon.ico", (_req, res) => res.status(204).end());
-
   // Security middleware
   app.use(helmet());
 
@@ -44,38 +40,27 @@ export function createApp(
   app.use(requestContext);
 
   // CORS configuration
-  app.use(
-    cors({
-      origin: env.CLIENT_ORIGIN,
-      credentials: true,
-    })
-  );
+  app.use(cors(corsOptions));
 
-  app.options(
-    "/{*splat}",
-    cors({
-      origin: env.CLIENT_ORIGIN,
-      credentials: true,
-    })
-  );
+  app.options("/{*splat}", cors(corsOptions));
 
   // Trust only the configured number of proxy hops.
-  // Configure TRUST_PROXY_HOPS according to the actual Vercel proxy setup.
   if (env.TRUST_PROXY_HOPS > 0) {
     app.set("trust proxy", env.TRUST_PROXY_HOPS);
   }
 
   // Root API status route
-app.get("/", (_req, res) => {
-  sendSuccess(
-    res,
-    "Wedding Invitation API is running.",
-    {
-      service: "Wedding Invitation Builder API",
-      status: "running",
-    }
-  );
-});
+  app.get("/", (_req, res) => {
+    sendSuccess(
+      res,
+      "Wedding Invitation API is running.",
+      {
+        service: "Wedding Invitation Builder API",
+        status: "running",
+        health: "/api/health",
+      }
+    );
+  });
 
   // Avoid unnecessary favicon 404 errors
   app.get("/favicon.ico", (_req, res) => {
@@ -171,6 +156,13 @@ app.get("/", (_req, res) => {
 // Vercel imports the default export as a request handler.
 // Initialize once per instance and leave local HTTP listening to server.ts.
 const deploymentApp = express();
+
+deploymentApp.disable("x-powered-by");
+
+// Apply CORS before application initialization.
+// This ensures CORS headers are available even if initialization fails.
+deploymentApp.use(cors(corsOptions));
+deploymentApp.options("/{*splat}", cors(corsOptions));
 
 let initializedApp:
   | Promise<ReturnType<typeof createApp>>
