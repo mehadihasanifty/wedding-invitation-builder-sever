@@ -25,7 +25,7 @@ export function createInvitationRouter(auth: AuthInstance) {
  const router = Router();
 	router.get("/public/sitemap", getPublicInvitationSitemap);
 	router.get("/public/:slug", getPublicInvitation);
-	router.post("/public/:slug/rsvp", publicRsvpRateLimit, submitRsvp(auth));
+	router.post("/public/:slug/rsvp", publicRsvpRateLimit, submitRsvp);
 	router.post("/public/:slug/views", publicViewRateLimit, trackPublicView);
  router.use(createRequireAuth(auth));
  router.get("/drafts", listDrafts);

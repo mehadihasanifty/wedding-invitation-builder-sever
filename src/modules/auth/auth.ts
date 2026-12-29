@@ -2,24 +2,24 @@
 import { betterAuth } from "better-auth";
 import type { BetterAuthOptions } from "better-auth";
 import { admin } from "better-auth/plugins";
-import { createAuthMiddleware } from "better-auth/api";
 
 import { env } from "../../config/env.js";
-import {
-  emailConfigured,
-  emailService,
-} from "../notifications/email.service.js";
 
-type AuthDatabaseAdapter = NonNullable<BetterAuthOptions["database"]>;
+type AuthDatabaseAdapter = NonNullable<
+  BetterAuthOptions["database"]
+>;
 
 export function createAuth(database: AuthDatabaseAdapter) {
   return betterAuth({
     appName: "Everafter",
+
     baseURL: env.BETTER_AUTH_URL,
+
     secret: env.BETTER_AUTH_SECRET,
+
     database,
 
-    // Database-based role configuration
+    // Database-based role configuration.
     plugins: [
       admin({
         defaultRole: "user",
@@ -29,49 +29,13 @@ export function createAuth(database: AuthDatabaseAdapter) {
 
     trustedOrigins: [env.CLIENT_ORIGIN],
 
+    // Email verification is disabled because no email provider is configured.
     emailAndPassword: {
       enabled: true,
-      requireEmailVerification: env.NODE_ENV === "production",
-
-      ...(emailConfigured
-        ? {
-            sendResetPassword: async ({ user, url }) => {
-              await emailService.sendPasswordReset(user.email, url);
-            },
-
-            onPasswordReset: async ({ user }) => {
-              await emailService.sendPasswordChanged(user.email);
-            },
-          }
-        : {}),
+      requireEmailVerification: false,
     },
 
-    emailVerification: emailConfigured
-      ? {
-          sendOnSignUp: true,
-          autoSignInAfterVerification: true,
-
-          sendVerificationEmail: async ({ user, url }) => {
-            await emailService.sendVerification(user.email, url);
-          },
-
-          afterEmailVerification: async (user) => {
-            await emailService.sendWelcome(user.email, user.name);
-          },
-        }
-      : undefined,
-
-    hooks: {
-      after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== "/change-password" || !ctx.context.session?.user) {
-          return;
-        }
-
-        await emailService.sendPasswordChanged(
-          ctx.context.session.user.email,
-        );
-      }),
-    },
+    // Email verification and password reset email are disabled.
 
     user: {
       changeEmail: {

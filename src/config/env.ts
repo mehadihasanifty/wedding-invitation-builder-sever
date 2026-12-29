@@ -7,7 +7,7 @@ const optionalCloudinaryCredential = z.preprocess(
     typeof value === "string" && value.trim() === ""
       ? undefined
       : value,
-  z.string().trim().min(1).optional()
+  z.string().trim().min(1).optional(),
 );
 
 const schema = z.object({
@@ -22,7 +22,10 @@ const schema = z.object({
     .max(65535)
     .default(5000),
 
-  MONGODB_URI: z.string().trim().min(1, "MONGODB_URI is required."),
+  MONGODB_URI: z
+    .string()
+    .trim()
+    .min(1, "MONGODB_URI is required."),
 
   MONGODB_DB_NAME: z
     .string()
@@ -55,10 +58,6 @@ const schema = z.object({
     .string()
     .min(32, "BETTER_AUTH_SECRET must be at least 32 characters."),
 
-  RESEND_API_KEY: z.string().trim().min(1).optional(),
-
-  EMAIL_FROM: z.string().trim().email().optional(),
-
   CLOUDINARY_CLOUD_NAME: optionalCloudinaryCredential,
   CLOUDINARY_API_KEY: optionalCloudinaryCredential,
   CLOUDINARY_API_SECRET: optionalCloudinaryCredential,
@@ -71,7 +70,7 @@ if (!result.success) {
 
   for (const issue of result.error.issues) {
     console.error(
-      `- ${issue.path.join(".")}: ${issue.message}`
+      `- ${issue.path.join(".")}: ${issue.message}`,
     );
   }
 
@@ -83,7 +82,7 @@ export const env = result.data;
 // Validate frontend and backend URLs.
 function validateOrigin(
   value: string,
-  variableName: string
+  variableName: string,
 ) {
   const url = new URL(value);
 
@@ -94,7 +93,7 @@ function validateOrigin(
     console.error("Invalid server environment configuration:");
 
     console.error(
-      `- ${variableName} must be an origin without a path, query, or fragment.`
+      `- ${variableName} must be an origin without a path, query, or fragment.`,
     );
 
     process.exit(1);
@@ -104,17 +103,6 @@ function validateOrigin(
 validateOrigin(env.CLIENT_ORIGIN, "CLIENT_ORIGIN");
 validateOrigin(env.BETTER_AUTH_URL, "BETTER_AUTH_URL");
 
-// Email configuration validation.
-if (Boolean(env.RESEND_API_KEY) !== Boolean(env.EMAIL_FROM)) {
-  console.error("Invalid server environment configuration:");
-
-  console.error(
-    "- Configure RESEND_API_KEY and EMAIL_FROM together."
-  );
-
-  process.exit(1);
-}
-
 // Cookie security validation.
 if (
   env.COOKIE_SAME_SITE === "none" &&
@@ -123,7 +111,7 @@ if (
   console.error("Invalid server environment configuration:");
 
   console.error(
-    "- COOKIE_SAME_SITE=none requires production and secure cookies."
+    "- COOKIE_SAME_SITE=none requires production and secure cookies.",
   );
 
   process.exit(1);
@@ -143,7 +131,7 @@ if (
   console.error("Invalid server environment configuration:");
 
   console.error(
-    "- Configure all three Cloudinary credentials together."
+    "- Configure all three Cloudinary credentials together.",
   );
 
   process.exit(1);
@@ -158,7 +146,7 @@ if (env.NODE_ENV === "production") {
     console.error("Invalid production server environment configuration:");
 
     console.error(
-      "- CLIENT_ORIGIN and BETTER_AUTH_URL must use HTTPS in production."
+      "- CLIENT_ORIGIN and BETTER_AUTH_URL must use HTTPS in production.",
     );
 
     process.exit(1);
@@ -168,17 +156,7 @@ if (env.NODE_ENV === "production") {
     console.error("Invalid production server environment configuration:");
 
     console.error(
-      "- Configure all Cloudinary credentials before enabling production uploads."
-    );
-
-    process.exit(1);
-  }
-
-  if (!passwordRecoveryConfigured()) {
-    console.error("Invalid production server environment configuration:");
-
-    console.error(
-      "- Configure RESEND_API_KEY and EMAIL_FROM for account verification and recovery."
+      "- Configure all Cloudinary credentials before enabling production uploads.",
     );
 
     process.exit(1);
@@ -186,11 +164,3 @@ if (env.NODE_ENV === "production") {
 }
 
 export const cloudinaryEnabled = cloudinaryValues.every(Boolean);
-
-export const passwordRecoveryEnabled = Boolean(
-  env.RESEND_API_KEY && env.EMAIL_FROM
-);
-
-function passwordRecoveryConfigured() {
-  return Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
-}

@@ -1,11 +1,10 @@
-
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { toNodeHandler } from "better-auth/node";
 import rateLimit from "express-rate-limit";
 
-import { env, passwordRecoveryEnabled } from "./config/env.js";
+import { env } from "./config/env.js";
 
 import {
   errorHandler,
@@ -51,7 +50,7 @@ export function createApp(
 
   app.options("/{*splat}", cors(corsOptions));
 
-  // Trust only the configured number of proxy hops.
+  // Trust only configured proxy hops.
   if (env.TRUST_PROXY_HOPS > 0) {
     app.set("trust proxy", env.TRUST_PROXY_HOPS);
   }
@@ -95,8 +94,8 @@ export function createApp(
 
   app.use("/api/auth/sign-in/email", authRateLimit);
   app.use("/api/auth/sign-up/email", authRateLimit);
-  app.use("/api/auth/forget-password", authRateLimit);
-  app.use("/api/auth/reset-password", authRateLimit);
+
+  // Password recovery endpoints are not configured without an email provider.
 
   // Authentication error logging
   app.use("/api/auth", (req, res, next) => {
@@ -120,7 +119,7 @@ export function createApp(
       res,
       "Authentication configuration retrieved.",
       {
-        passwordRecoveryEnabled,
+        passwordRecoveryEnabled: false,
       },
     ),
   );
