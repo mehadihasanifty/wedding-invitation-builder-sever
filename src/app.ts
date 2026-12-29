@@ -6,17 +6,25 @@ import { toNodeHandler } from "better-auth/node";
 import rateLimit from "express-rate-limit";
 
 import { env, passwordRecoveryEnabled } from "./config/env.js";
-import { errorHandler, notFoundHandler } from "./middlewares/error-handler.js";
+
+import {
+  errorHandler,
+  notFoundHandler,
+} from "./middlewares/error-handler.js";
+
 import { createAuth } from "./modules/auth/auth.js";
 import { createRequireAuth } from "./middlewares/require-auth.js";
+
 import { createUsersRouter } from "./modules/users/users.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { sendSuccess } from "./shared/api-response.js";
+
 import { createTemplateRouter } from "./modules/templates/template.routes.js";
 import { createInvitationRouter } from "./modules/invitations/invitation.routes.js";
 import { createMediaRouter } from "./modules/media/media.routes.js";
 import { createAdminRouter } from "./modules/admin/admin.routes.js";
 import { createSupportRouter } from "./modules/support/support.routes.js";
+
 import { requestContext } from "./middlewares/request-context.js";
 import { logEvent } from "./shared/logger.js";
 
@@ -27,7 +35,6 @@ const corsOptions = {
 
 export function createApp(
   auth: ReturnType<typeof createAuth>,
-  adminUserIds = env.ADMIN_USER_IDS
 ) {
   const app = express();
 
@@ -58,7 +65,7 @@ export function createApp(
         service: "Wedding Invitation Builder API",
         status: "running",
         health: "/api/health",
-      }
+      },
     );
   });
 
@@ -81,8 +88,6 @@ export function createApp(
         "Too many authentication attempts. Please try again later.",
     },
 
-    // Intentionally use Express req.ip / X-Forwarded-For
-    // rather than the RFC Forwarded header.
     validate: {
       forwardedHeader: false,
     },
@@ -116,12 +121,12 @@ export function createApp(
       "Authentication configuration retrieved.",
       {
         passwordRecoveryEnabled,
-      }
-    )
+      },
+    ),
   );
 
-  // Better Auth needs the raw request body,
-  // so mount this before express.json().
+  // Better Auth needs the raw request body.
+  // Keep this before express.json().
   app.all("/api/auth/*splat", toNodeHandler(auth));
 
   // Parse JSON request bodies
@@ -130,18 +135,22 @@ export function createApp(
   // Application routes
   app.use(
     "/api/users",
-    createUsersRouter(auth, createRequireAuth(auth))
+    createUsersRouter(auth, createRequireAuth(auth)),
   );
 
   app.use(
     "/api/support",
-    createSupportRouter(auth, createRequireAuth(auth))
+    createSupportRouter(auth, createRequireAuth(auth)),
   );
 
   app.use("/api/templates", createTemplateRouter(auth));
+
   app.use("/api/invitations", createInvitationRouter(auth));
+
   app.use("/api/media", createMediaRouter(auth));
-  app.use("/api/admin", createAdminRouter(auth, adminUserIds));
+
+  // Admin routes use database-backed role authorization.
+  app.use("/api/admin", createAdminRouter(auth));
 
   // Health check
   app.use("/api/health", healthRouter);
@@ -153,15 +162,16 @@ export function createApp(
   return app;
 }
 
-// Vercel imports the default export as a request handler.
-// Initialize once per instance and leave local HTTP listening to server.ts.
+// Vercel deployment handler.
+// Initialize the application once per serverless instance.
 const deploymentApp = express();
 
 deploymentApp.disable("x-powered-by");
 
 // Apply CORS before application initialization.
-// This ensures CORS headers are available even if initialization fails.
+// This also allows CORS headers on initialization errors.
 deploymentApp.use(cors(corsOptions));
+
 deploymentApp.options("/{*splat}", cors(corsOptions));
 
 let initializedApp:
